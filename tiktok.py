@@ -230,8 +230,8 @@ def make(args):
     check_glyphs(card + caption)
 
     duration, video, has_audio = probe(source)
-    if args.end > duration + 0.5:
-        raise ClipError(f"ቪዲዮው {duration:.1f} ሰከንድ ብቻ ነው፤ --end ከዚያ በላይ ነው።")
+    if args.start >= duration or args.end > duration + 0.5:
+        raise ClipError(f"ቪዲዮው {duration:.1f} ሰከንድ ብቻ ነው፤ የሰጡት ሰዓት ከዚያ በላይ ነው።")
 
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".tiktok-") as folder:
         folder = Path(folder)

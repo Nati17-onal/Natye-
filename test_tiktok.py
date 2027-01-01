@@ -39,13 +39,23 @@ class TikTokTest(unittest.TestCase):
         self.assertTrue(has_audio)
 
     def test_refuses_sound_that_outlasts_the_picture(self):
-        for name in ("in.mp4", "in.mkv"):
+        # MKV does not give the picture's own length, so only the final check catches it.
+        for name, message in (("in.mp4", "5.0 ሰከንድ ብቻ ነው"), ("in.mkv", "ደረጃውን አያሟላም")):
             with self.subTest(name):
                 source = self.folder / name
                 sample(source, 5, 14)
                 result = self.run_script(source, "--start", "0", "--end", "13", "--end-card", "ሱቅ")
                 self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
                 self.assertFalse(self.output.exists())
+
+    def test_refuses_a_start_after_the_video_ends(self):
+        source = self.folder / "in.mp4"
+        sample(source, 1, 1)
+        result = self.run_script(source, "--start", "1.1", "--end", "1.2",
+                                 "--end-seconds", "15", "--end-card", "ሱቅ")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("1.0 ሰከንድ ብቻ ነው", result.stderr)
 
     def test_refuses_a_wrong_length_and_an_empty_end_card(self):
         source = self.folder / "in.mp4"
