@@ -50,7 +50,7 @@ def run(command):
 
 
 def probe(path):
-    """Return (duration, first video stream, has_audio)."""
+    """Return (video duration, first video stream, has_audio)."""
     info = json.loads(run(["ffprobe", "-v", "error", "-show_format", "-show_streams",
                            "-of", "json", str(path)]))
     # Cover art in audio files is reported as a video stream.
@@ -59,7 +59,10 @@ def probe(path):
     if not videos or "duration" not in info["format"]:
         raise ClipError(f"ፋይሉ ቪዲዮ አይደለም: {path}")
     has_audio = any(s["codec_type"] == "audio" for s in info["streams"])
-    return float(info["format"]["duration"]), videos[0], has_audio
+    # The sound can outlast the picture, so prefer the video stream's own length.
+    # Some containers, such as MKV, only give the length of the whole file.
+    duration = float(videos[0].get("duration") or info["format"]["duration"])
+    return duration, videos[0], has_audio
 
 
 def load_font(size, weight):
@@ -175,7 +178,7 @@ def build_filters(video, has_audio, has_caption, fit, clip_seconds, total_second
     if has_caption:
         filters.append("[fitted][2:v]overlay=0:0[captioned]")
     last = "captioned" if has_caption else "fitted"
-    # Hold the last frame if the video stream ends slightly before the file does.
+    # Hold the last frame if the picture ends slightly before --end.
     filters += [
         f"[{last}]tpad=stop_mode=clone:stop_duration=2,trim=duration={clip_seconds},"
         "setpts=PTS-STARTPTS,setsar=1,format=yuv420p[main]",
@@ -219,7 +222,7 @@ def make(args):
             f"ከ {MIN_SECONDS} እስከ {MAX_SECONDS} ሰከንድ መሆን አለበት።")
 
     # A typed "\n" is a line break, since a terminal can't easily pass a real one.
-    card = (args.end_card.replace("\\n", "\n").strip() if args.end_card
+    card = (args.end_card.replace("\\n", "\n").strip() if args.end_card is not None
             else shop_text(args.shop))
     caption = (args.text or "").replace("\\n", "\n").strip()
     if not card:
@@ -227,7 +230,7 @@ def make(args):
     check_glyphs(card + caption)
 
     duration, video, has_audio = probe(source)
-    if args.end > duration + 0.05:
+    if args.end > duration + 0.5:
         raise ClipError(f"ቪዲዮው {duration:.1f} ሰከንድ ብቻ ነው፤ --end ከዚያ በላይ ነው።")
 
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".tiktok-") as folder:
@@ -249,7 +252,7 @@ def make(args):
 
         made_seconds, made, _ = probe(draft)
         size = (made["width"], made["height"])
-        if size != (WIDTH, HEIGHT) or not MIN_SECONDS - 0.1 <= made_seconds <= MAX_SECONDS + 0.1:
+        if size != (WIDTH, HEIGHT) or abs(made_seconds - total_seconds) > 0.1:
             raise ClipError(f"ውጤቱ ደረጃውን አያሟላም: {size[0]}x{size[1]}, {made_seconds:.1f} ሰከንድ")
         draft.replace(output)
     print(f"ተዘጋጅቷል: {output}\n{size[0]}x{size[1]}, {made_seconds:.1f} ሰከንድ")
